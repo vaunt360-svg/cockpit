@@ -10,9 +10,11 @@ import * as hub from "./hub.js";
 import { take } from "./person.js";
 import { layoutName } from "./screens.js";
 import { ago } from "./fresh.js";
+import { readConfig, optionOf } from "./config.js";
 import { tokens, alpha, TEXT, RADIUS, Icon, Button, Spinner, Mono, Toggle, Badge } from "./ui.js";
 
-const RELEASES = "https://github.com/quaresc/cockpit/releases/tag/v";
+/** The repository cockpit checks for updates when config.json names none in `update.repo`. */
+const REPO = "quaresc/cockpit";
 
 /** An install this window started, followed again by the dialog the mod's reload in the middle of it makes anew. */
 const FLOW = "cockpit.update.flow";
@@ -25,6 +27,19 @@ const LOAD = {};
 
 /** The layout's name in words. */
 const LAYOUT_TITLES = { "cockpit-chat": "Cockpit Chat" };
+
+/** A version's release page on `repo` (owner/name, as `update.repo` holds it), else on cockpit's own repository. */
+export function releaseUrl(repo, version) {
+  const parts = typeof repo === "string" ? repo.trim().split("/") : [];
+  const fits = parts.length === 2 && parts.every((part) => /^[A-Za-z0-9_.-]+$/.test(part) && part !== "." && part !== "..");
+  return `https://github.com/${fits ? parts.join("/") : REPO}/releases/tag/v${version}`;
+}
+
+/** Opens a version's release notes on the repository config.json names in `update.repo`. */
+async function openNotes(version) {
+  const config = await readConfig().catch(() => null);
+  await hub.openUrl(releaseUrl(optionOf(config, "update.repo", REPO), version));
+}
 
 /** Whether `a` is a later version than `b`, number by number, as the hub compares them. */
 export function isNewer(a, b) {
@@ -609,7 +624,7 @@ export default class Update {
       }
       return row
         .child(said(`Now on ${a.to}.`))
-        .child(Button("update-notes-open", { label: "Release notes", icon: "external", variant: "ghost", size: "sm", onClick: () => hub.openUrl(`${RELEASES}${a.to}`) }))
+        .child(Button("update-notes-open", { label: "Release notes", icon: "external", variant: "ghost", size: "sm", onClick: () => openNotes(a.to).catch(() => {}) }))
         .child(Button("update-next", { label: last ? "Done" : "Next", iconRight: last ? undefined : "chevron-right", size: "sm", kbd: "⏎", onClick: (_e, cx) => this.next(cx) }));
     }
     const said = this.error ?? this.step ?? (this.phase === "notes" ? "Updates the Herdr app and TUI, then restarts them." : "");
@@ -618,7 +633,7 @@ export default class Update {
       .when(this.phase === "installing", (e) => e.child(h_flex().gap(8).items_center().text_size(TEXT.sm).text_color(k.mutedFg).child(Spinner({ size: 13 })).child("Updating…")))
       .when(Boolean(s) && this.phase === "notes", (e) =>
         e
-          .child(Button("update-notes-open", { label: "Release notes", icon: "external", variant: "ghost", size: "sm", onClick: () => hub.openUrl(`${RELEASES}${s.latest}`) }))
+          .child(Button("update-notes-open", { label: "Release notes", icon: "external", variant: "ghost", size: "sm", onClick: () => openNotes(s.latest).catch(() => {}) }))
           .child(Button("update-install", { label: `Install ${s.latest}`, icon: "arrow-up", size: "sm", onClick: (_e, cx) => this.start(cx) })),
       )
       .when(this.phase === "latest", (e) => e.child(Button("update-done", { label: "Close", variant: "outline", size: "sm", onClick: () => this.dismiss() })));

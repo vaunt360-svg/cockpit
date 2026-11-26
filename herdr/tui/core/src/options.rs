@@ -381,7 +381,26 @@ pub const ALL: &[Setting] = &[
         &[("tab", "Open as a tab"), ("block", "Block")],
     ),
     text("browser.downloads", "Apps", "Downloads folder", "Where the Chromium browser saves what you download.", "", Check::Folder, Some("~/Downloads")),
+    text(
+        "update.repo",
+        "Apps",
+        "Repository for updates",
+        "The GitHub repository, owner/name, whose published version and release notes cockpit checks for updates.",
+        UPDATE_REPO,
+        Check::Word,
+        None,
+    ),
 ];
+
+/// The repository cockpit checks for updates when config.json names none.
+pub const UPDATE_REPO: &str = "quaresc/cockpit";
+
+/// The GitHub repository cockpit checks for updates (`update.repo`), as owner/name.
+pub fn update_repo(config: &Value) -> String {
+    let part = |p: &str| !p.is_empty() && p != "." && p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    let named = config["update"]["repo"].as_str().map(str::trim).filter(|repo| repo.split('/').count() == 2 && repo.split('/').all(part));
+    named.unwrap_or(UPDATE_REPO).to_string()
+}
 
 /// What config.json holds that no switch or field sets: its key and one line, in the order it is listed.
 pub const IN_FILE: &[(&str, &str)] = &[
@@ -873,6 +892,13 @@ mod tests {
         assert_eq!(since("1.4.1").iter().map(|s| s.key).collect::<Vec<_>>(), ["links.fromBranch", "dockBadge", "links.open"]);
         assert!(!links_from_branch(&json!({})) && links_from_branch(&json!({"links": {"fromBranch": true}})));
         assert_eq!(get("chat.nextSteps").map(|s| s.default), Some(Def::Off));
+        assert_eq!(get("update.repo").map(|s| s.default), Some(Def::Word(UPDATE_REPO)));
+        assert_eq!(update_repo(&json!({})), UPDATE_REPO);
+        assert_eq!(update_repo(&json!({"update": {"repo": "acme/cockpit"}})), "acme/cockpit");
+        assert_eq!(update_repo(&json!({"update": {"repo": "acme"}})), UPDATE_REPO, "a repository needs its owner");
+        for odd in ["acme//cockpit", "acme/cockpit/", "ac me/cockpit", "../cockpit"] {
+            assert_eq!(update_repo(&json!({"update": {"repo": odd}})), UPDATE_REPO, "{odd}");
+        }
         assert!(get("nope").is_none());
         for (key, line) in IN_FILE {
             assert!(!key.is_empty() && line.ends_with('.'), "{key}");

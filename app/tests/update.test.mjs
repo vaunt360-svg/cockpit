@@ -246,3 +246,11 @@ test("Skip waits for an in-flight Save so the layout offer stays open", async ()
   assert.equal(dialog.steps[dialog.at], "layout");
   assert.deepEqual(f.closed, [], "the person still gets the layout offer");
 });
+
+test("release notes open on the repository update.repo names, else on cockpit's own", async () => {
+  const f = await fixture();
+  assert.equal(f.update.releaseUrl("acme/cockpit", "0.41.0"), "https://github.com/acme/cockpit/releases/tag/v0.41.0");
+  assert.equal(f.update.releaseUrl(undefined, "0.41.0"), "https://github.com/quaresc/cockpit/releases/tag/v0.41.0");
+  assert.equal(f.update.releaseUrl("acme", "0.41.0"), "https://github.com/quaresc/cockpit/releases/tag/v0.41.0", "a repository needs its owner");
+  for (const odd of ["acme//cockpit", "../cockpit", "ac me/cockpit"]) assert.equal(f.update.releaseUrl(odd, "1.0.0"), "https://github.com/quaresc/cockpit/releases/tag/v1.0.0", odd);
+});

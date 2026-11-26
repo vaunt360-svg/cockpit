@@ -214,9 +214,14 @@ impl Transcripts {
 // ---------------------------------------------------------------------------------------------------------------------
 // Where they are
 
-/// Claude Code's own folder: `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+/// Claude Code's own folder: `$COCKPIT_CLAUDE_HOME` when set, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
 pub fn claude_home() -> PathBuf {
-    std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| files::home().join(".claude"))
+    claude_home_of(env_dir("COCKPIT_CLAUDE_HOME"), env_dir("CLAUDE_CONFIG_DIR"), &files::home())
+}
+
+/// The first of cockpit's own setting and Claude Code's, else `.claude` in the home folder.
+fn claude_home_of(cockpit: Option<PathBuf>, config: Option<PathBuf>, home: &Path) -> PathBuf {
+    cockpit.or(config).unwrap_or_else(|| home.join(".claude"))
 }
 
 fn env_dir(var: &str) -> Option<PathBuf> {
@@ -2280,6 +2285,14 @@ mod tests {
                 unsafe { std::env::remove_var(name) };
             }
         }
+    }
+
+    #[test]
+    fn claude_s_folder_is_cockpit_s_setting_then_claude_s_then_the_home_folder_s() {
+        let (home, mine, work) = (Path::new("/home/me"), PathBuf::from("/home/me/.claude-acme"), PathBuf::from("/home/me/.claude-work"));
+        assert_eq!(claude_home_of(Some(mine.clone()), Some(work.clone()), home), mine);
+        assert_eq!(claude_home_of(None, Some(work.clone()), home), work);
+        assert_eq!(claude_home_of(None, None, home), home.join(".claude"));
     }
 
     fn write(dir: &Path, rel: &str, lines: &[Value]) -> PathBuf {

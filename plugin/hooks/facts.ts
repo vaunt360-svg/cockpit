@@ -39,9 +39,16 @@ const STALE_MS = 60_000
 let known: Partial<Facts> = {}
 let sent = { handle: '', body: '', at: 0 }
 
-// Where Claude keeps a conversation: its folder named after the working directory, every other character a dash.
+// Where Claude keeps a conversation by default: its folder named after the working directory, every other character a dash.
 export function transcriptPath(homeDir: string, cwd: string, session: string) {
   return `${homeDir}/.claude/projects/${cwd.replace(/[^A-Za-z0-9]/g, '-')}/${session}.jsonl`
+}
+
+// The session's transcript as the engine names it, which follows CLAUDE_CONFIG_DIR; else the default path for its folder.
+async function transcriptOf($: $, cwd: string | null, session: string) {
+  const info = await Promise.resolve().then(() => $.session.info()).catch(() => undefined)
+  if (info?.transcriptPath) return info.transcriptPath
+  return cwd ? transcriptPath(await home($), cwd, session) : null
 }
 
 // Merges what changed into this session's facts and sends them when they differ from the last sent, or a minute on.
@@ -51,7 +58,7 @@ export async function reportFacts($: $, here: Here | undefined, change: Partial<
   const session = await $.session.id()
   const cwd = known.cwd ?? (await $.session.cwd()) ?? null
   const facts: Facts = {
-    transcript: cwd ? transcriptPath(await home($), cwd, session) : null,
+    transcript: await transcriptOf($, cwd, session),
     repo: null, branch: null, ticket: null, page: null, pageTitle: null, context: null, cost: null, account: null,
     pr: null, ci: null, clash: null, views: [], last: null,
     ...known,

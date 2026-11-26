@@ -1,13 +1,22 @@
 import type { EngineInterface } from 'claude-code'
 
 import { notify } from './ci'
-import { cacheDir, home } from './config'
+import { cacheDir, home, loadConfig } from './config'
+import type { Config } from './config'
 import { isNewer } from './match'
 import { withLease } from './store'
 
 type $ = EngineInterface
 
 const REPO = 'quaresc/cockpit'
+
+// The GitHub repository cockpit checks for updates: `update.repo` as owner/name, else cockpit's own.
+export function updateRepo(config: Pick<Config, 'update'>) {
+  const named = config.update?.repo?.trim()
+  const parts = named?.split('/') ?? []
+  const fits = parts.length === 2 && parts.every((part) => /^[A-Za-z0-9_.-]+$/.test(part) && part !== '.' && part !== '..')
+  return fits ? named! : REPO
+}
 const UPDATE_EVERY_MS = 6 * 3600_000
 
 // Read once and kept: after an update the manifest on disk is the new version, while this session still runs the
@@ -57,8 +66,9 @@ export async function checkUpdate($: $) {
   const state = JSON.parse(await $.fs.read(path).catch(() => '{"at":0}')) as UpdateState
   if (Date.now() - state.at < UPDATE_EVERY_MS) return
   await withLease($, 'update', async () => {
+    const repo = updateRepo(await loadConfig($))
     const { exitCode, stdout } = await $.process.run(
-      ['gh', 'api', `repos/${REPO}/contents/plugin/.claude-plugin/plugin.json`, '-H', 'Accept: application/vnd.github.raw'],
+      ['gh', 'api', `repos/${repo}/contents/plugin/.claude-plugin/plugin.json`, '-H', 'Accept: application/vnd.github.raw'],
       { timeoutMs: 20_000 },
     )
     const latest = exitCode === 0 ? (JSON.parse(stdout) as { version?: string }).version : undefined
@@ -67,7 +77,7 @@ export async function checkUpdate($: $) {
     const hasLink = await $.fs.stat(`${await home($)}/.config/cockpit/herdr/update.sh`).then(() => true, () => false)
     if (latest && isNewer(latest, current) && state.notified !== latest) {
       const how = hasLink ? 'Click to update the Herdr app and TUI, then reload idle sessions.' : 'Run /plugin update cockpit@cockpit.'
-      await notify($, `⬆️ Cockpit ${latest}`, `You run ${current}. ${how}`, hasLink ? 'update' : `https://github.com/${REPO}`)
+      await notify($, `⬆️ Cockpit ${latest}`, `You run ${current}. ${how}`, hasLink ? 'update' : `https://github.com/${repo}`)
       next.notified = latest
     }
     await $.fs.write(path, JSON.stringify(next))

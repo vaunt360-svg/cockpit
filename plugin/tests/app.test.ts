@@ -118,6 +118,16 @@ test('facts reach the agents document under the handle, once per change, and go 
   expect(patches[2]).toEqual({ 'app:t7': null })
 })
 
+test("a session's transcript is the one the engine names, under its own Claude folder", async () => {
+  const { $, patches } = fake({ HC_TERMINAL_ID: 't4' })
+  const named = { ...$, session: { ...$.session, info: async () => ({ transcriptPath: '/home/me/.claude-acme/projects/-repos-api/s1.jsonl' }) } } as typeof $
+  const here = { pane: 'app:t4', tab: 'tb1', space: 'sp1', frontend: 'app' as const, terminal: 't4', paneId: 'p4' }
+  await reportFacts(named, here, { context: 7 })
+  const facts = patches.at(-1)!['app:t4'] as Record<string, unknown>
+  expect(facts.transcript).toBe('/home/me/.claude-acme/projects/-repos-api/s1.jsonl')
+  await forgetFacts(named, 'app:t4')
+})
+
 test("a conversation's transcript is in Claude's folder for its working directory", async () => {
   expect(transcriptPath('/home/me', '/repos/my_api.v2', 'abc')).toBe('/home/me/.claude/projects/-repos-my-api-v2/abc.jsonl')
 })

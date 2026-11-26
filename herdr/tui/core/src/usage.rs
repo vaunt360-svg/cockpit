@@ -514,12 +514,12 @@ fn statusline_file(path: &Path) -> (Value, Option<String>) {
     }
 }
 
-/// Claude Code's own settings file, which names the account it is signed in with.
+/// Claude Code's own settings file, which names the account it is signed in with: the one in the folder
+/// `COCKPIT_CLAUDE_HOME` or `CLAUDE_CONFIG_DIR` names when it holds one, else the home folder's.
 fn claude_json() -> PathBuf {
-    match std::env::var_os("CLAUDE_CONFIG_DIR").filter(|d| !d.is_empty()) {
-        Some(dir) => PathBuf::from(dir).join(".claude.json"),
-        None => files::home().join(".claude.json"),
-    }
+    let named = ["COCKPIT_CLAUDE_HOME", "CLAUDE_CONFIG_DIR"].iter().any(|var| std::env::var_os(var).is_some_and(|d| !d.is_empty()));
+    let own = crate::transcripts::claude_home().join(".claude.json");
+    if named && own.is_file() { own } else { files::home().join(".claude.json") }
 }
 
 /// Claude Code's settings file as far as cockpit keeps it: the account's address and organization, everything else
